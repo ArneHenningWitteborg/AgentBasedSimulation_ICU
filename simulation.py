@@ -93,6 +93,7 @@ def _order_waiting_list(
     sim_config: SimulationConfig,
     active_patient_ids: List[int],
 ) -> List[int]:
+    """Return waiting list ordered according to the selected ICU policy."""
     if not waiting_ids:
         return []
     waiting_df = patients.loc[
@@ -108,6 +109,7 @@ def _order_waiting_list(
     if sim_config.icu_policy == ICUPolicy.QUOTA_BASED:
         shortfall = _quota_shortfall(active_patient_ids, patients, sim_config)
         waiting_df["shortfall"] = waiting_df["department"].map(shortfall).fillna(0)
+        # Prioritize departments with the largest quota shortfall, then urgency and severity.
         return waiting_df.sort_values(
             ["shortfall", "urgency", "severity", "arrival_day"],
             ascending=[False, True, False, True],
@@ -204,7 +206,7 @@ def run_simulation(
 
 
 def gini_coefficient(values: np.ndarray) -> float:
-    """Compute the Gini coefficient for a distribution."""
+    """Compute the Gini coefficient using the relative mean difference formula."""
     values = np.array(values, dtype=float)
     if values.size == 0:
         return 0.0
