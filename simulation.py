@@ -78,9 +78,7 @@ def _quota_shortfall(
     patients: pd.DataFrame,
     sim_config: SimulationConfig,
 ) -> Dict[str, float]:
-    current_departments = [
-        patients.loc[patient_id, "department"] for patient_id in active_patient_ids
-    ]
+    current_departments = patients.loc[active_patient_ids, "department"].tolist()
     current_counts = pd.Series(current_departments).value_counts()
     shortfall = {}
     for department, quota in sim_config.department_quotas.items():
@@ -95,42 +93,28 @@ def _order_waiting_list(
     sim_config: SimulationConfig,
     active_patient_ids: List[int],
 ) -> List[int]:
+    if not waiting_ids:
+        return []
+    waiting_df = patients.loc[
+        waiting_ids,
+        ["arrival_day", "patient_id", "length_of_stay", "urgency", "severity", "department"],
+    ].copy()
     if sim_config.icu_policy == ICUPolicy.FCFS:
-        return sorted(
-            waiting_ids,
-            key=lambda pid: (
-                patients.at[pid, "arrival_day"],
-                patients.at[pid, "patient_id"],
-            ),
-        )
+        return waiting_df.sort_values(["arrival_day", "patient_id"]).index.tolist()
     if sim_config.icu_policy == ICUPolicy.SHORTEST_STAY:
-        return sorted(
-            waiting_ids,
-            key=lambda pid: (
-                patients.at[pid, "length_of_stay"],
-                patients.at[pid, "urgency"],
-                patients.at[pid, "arrival_day"],
-            ),
-        )
+        return waiting_df.sort_values(
+            ["length_of_stay", "urgency", "arrival_day"]
+        ).index.tolist()
     if sim_config.icu_policy == ICUPolicy.QUOTA_BASED:
         shortfall = _quota_shortfall(active_patient_ids, patients, sim_config)
-        return sorted(
-            waiting_ids,
-            key=lambda pid: (
-                -shortfall.get(patients.at[pid, "department"], 0),
-                patients.at[pid, "urgency"],
-                -patients.at[pid, "severity"],
-                patients.at[pid, "arrival_day"],
-            ),
-        )
-    return sorted(
-        waiting_ids,
-        key=lambda pid: (
-            patients.at[pid, "urgency"],
-            -patients.at[pid, "severity"],
-            patients.at[pid, "arrival_day"],
-        ),
-    )
+        waiting_df["shortfall"] = waiting_df["department"].map(shortfall).fillna(0)
+        return waiting_df.sort_values(
+            ["shortfall", "urgency", "severity", "arrival_day"],
+            ascending=[False, True, False, True],
+        ).index.tolist()
+    return waiting_df.sort_values(
+        ["urgency", "severity", "arrival_day"], ascending=[True, False, True]
+    ).index.tolist()
 
 
 def _available_beds(
@@ -187,14 +171,14 @@ def run_simulation(
             admitted_today = ordered_waiting[:capacity_today]
             waiting_list = [pid for pid in waiting_list if pid not in admitted_today]
             for patient_id in admitted_today:
-                patients.at[patient_id, "admitted"] = True
-                patients.at[patient_id, "admission_day"] = day
-                patients.at[patient_id, "waiting_days"] = (
-                    day - patients.at[patient_id, "arrival_day"]
-                )
                 active_patients[patient_id] = int(
                     patients.at[patient_id, "length_of_stay"]
                 )
+            patients.loc[admitted_today, "admitted"] = True
+            patients.loc[admitted_today, "admission_day"] = day
+            patients.loc[admitted_today, "waiting_days"] = (
+                day - patients.loc[admitted_today, "arrival_day"]
+            )
 
         daily_stats.append(
             {
