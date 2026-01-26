@@ -10,6 +10,8 @@ import pandas as pd
 
 from config import SimulationConfig, PatientConfig, ICUPolicy
 
+EMERGENCY_URGENCY_LEVEL = 1
+
 
 @dataclass
 class SimulationResult:
@@ -103,6 +105,7 @@ def _order_waiting_list(
     if sim_config.icu_policy == ICUPolicy.FCFS:
         return waiting_df.sort_values(["arrival_day", "patient_id"]).index.tolist()
     if sim_config.icu_policy == ICUPolicy.SHORTEST_STAY:
+        # Lower urgency values indicate more urgent cases, so sort ascending by urgency.
         return waiting_df.sort_values(
             ["length_of_stay", "urgency", "arrival_day"]
         ).index.tolist()
@@ -127,7 +130,9 @@ def _available_beds(
         return 0
     if sim_config.emergency_reserve_beds <= 0:
         return available
-    has_urgent = any(patients.at[pid, "urgency"] == 1 for pid in waiting_ids)
+    has_urgent = any(
+        patients.at[pid, "urgency"] == EMERGENCY_URGENCY_LEVEL for pid in waiting_ids
+    )
     if has_urgent:
         return available
     return max(available - sim_config.emergency_reserve_beds, 0)
