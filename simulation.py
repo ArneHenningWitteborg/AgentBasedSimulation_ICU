@@ -210,7 +210,7 @@ def run_simulation(
 
     remaining_patients = list(active_patients.keys())
     patients.loc[remaining_patients, "discharge_day"] = sim_config.simulation_days
-    not_admitted = patients["admitted"] == False
+    not_admitted = ~patients["admitted"]
     patients.loc[not_admitted, "waiting_days"] = (
         sim_config.simulation_days - patients.loc[not_admitted, "arrival_day"]
     )
@@ -276,4 +276,3 @@ def calculate_department_metrics(result: SimulationResult) -> pd.DataFrame:
     )
     dept_summary["share"] = dept_summary["admissions"] / dept_summary["admissions"].sum()
     return dept_summary
-
