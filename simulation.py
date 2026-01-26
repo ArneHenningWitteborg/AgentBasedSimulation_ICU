@@ -70,7 +70,11 @@ def generate_patients(
             "age": ages,
         }
     )
-    patients = patients.sort_values(["arrival_day", "patient_id"]).reset_index(drop=True)
+    patients = (
+        patients.sort_values(["arrival_day", "patient_id"])
+        .reset_index(drop=True)
+        .set_index("patient_id", drop=False)
+    )
     return patients
 
 
