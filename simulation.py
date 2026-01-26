@@ -27,9 +27,8 @@ def generate_patients(
     rng: np.random.Generator,
 ) -> pd.DataFrame:
     """Generate patient arrivals and characteristics."""
-    dataset_size = sim_config.dataset_sizes.get(
-        sim_config.dataset_size, sim_config.dataset_sizes["medium"]
-    )
+    dataset_sizes = sim_config.dataset_sizes or SimulationConfig().dataset_sizes
+    dataset_size = dataset_sizes.get(sim_config.dataset_size, dataset_sizes["medium"])
     arrival_days = rng.integers(0, sim_config.simulation_days, size=dataset_size)
     urgency = rng.choice(
         patient_config.urgency_levels,
@@ -80,10 +79,15 @@ def _quota_shortfall(
     patients: pd.DataFrame,
     sim_config: SimulationConfig,
 ) -> Dict[str, float]:
-    current_departments = patients.loc[active_patient_ids, "department"].tolist()
-    current_counts = pd.Series(current_departments).value_counts()
+    quotas = sim_config.department_quotas or SimulationConfig().department_quotas
+    if active_patient_ids:
+        valid_ids = patients.index.intersection(active_patient_ids)
+        current_departments = patients.loc[valid_ids, "department"].tolist()
+        current_counts = pd.Series(current_departments).value_counts()
+    else:
+        current_counts = pd.Series(dtype=int)
     shortfall = {}
-    for department, quota in sim_config.department_quotas.items():
+    for department, quota in quotas.items():
         target = sim_config.total_icu_beds * quota
         shortfall[department] = target - current_counts.get(department, 0)
     return shortfall
