@@ -110,6 +110,8 @@ def _order_waiting_list(
         waiting_ids,
         ["arrival_day", "length_of_stay", "urgency", "severity", "department"],
     ].copy()
+    # Reset index to make patient_id accessible as a column for sorting
+    waiting_df = waiting_df.reset_index()
     if sim_config.icu_policy == ICUPolicy.FCFS:
         return (
             waiting_df.reset_index()
@@ -120,19 +122,21 @@ def _order_waiting_list(
     if sim_config.icu_policy == ICUPolicy.SHORTEST_STAY:
         # Lower urgency values indicate more urgent cases, so sort ascending by urgency.
         return waiting_df.sort_values(
-            ["length_of_stay", "urgency", "arrival_day"]
-        ).index.tolist()
+            ["length_of_stay", "urgency", "arrival_day", "patient_id"]
+        )["patient_id"].tolist()
     if sim_config.icu_policy == ICUPolicy.QUOTA_BASED:
         shortfall = _quota_shortfall(active_patient_ids, patients, sim_config)
         waiting_df["shortfall"] = waiting_df["department"].map(shortfall).fillna(0)
-        # Prioritize departments with the largest quota shortfall, then urgency and severity.
+        # Prioritize: 1) Largest quota shortfall, 2) Urgency (lower=better), 
+        # 3) Severity (higher=better), 4) Arrival day, 5) Patient ID
         return waiting_df.sort_values(
-            ["shortfall", "urgency", "severity", "arrival_day"],
-            ascending=[False, True, False, True],
-        ).index.tolist()
+            ["shortfall", "urgency", "severity", "arrival_day", "patient_id"],
+            ascending=[False, True, False, True, True],
+        )["patient_id"].tolist()
+    # Default: URGENCY policy - sort by urgency, severity, arrival_day, and patient_id
     return waiting_df.sort_values(
-        ["urgency", "severity", "arrival_day"], ascending=[True, False, True]
-    ).index.tolist()
+        ["urgency", "severity", "arrival_day", "patient_id"], ascending=[True, False, True, True]
+    )["patient_id"].tolist()
 
 
 def _available_beds(
