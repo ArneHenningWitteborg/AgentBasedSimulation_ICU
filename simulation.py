@@ -73,7 +73,7 @@ def generate_patients(
     patients = (
         patients.sort_values(["arrival_day", "patient_id"])
         .reset_index(drop=True)
-        .set_index("patient_id", drop=False)
+        .set_index("patient_id", drop=True)
     )
     return patients
 
@@ -108,10 +108,15 @@ def _order_waiting_list(
         return []
     waiting_df = patients.loc[
         waiting_ids,
-        ["arrival_day", "patient_id", "length_of_stay", "urgency", "severity", "department"],
+        ["arrival_day", "length_of_stay", "urgency", "severity", "department"],
     ].copy()
     if sim_config.icu_policy == ICUPolicy.FCFS:
-        return waiting_df.sort_values(["arrival_day", "patient_id"]).index.tolist()
+        return (
+            waiting_df.reset_index()
+            .sort_values(["arrival_day", "patient_id"])
+            .set_index("patient_id")
+            .index.tolist()
+        )
     if sim_config.icu_policy == ICUPolicy.SHORTEST_STAY:
         # Lower urgency values indicate more urgent cases, so sort ascending by urgency.
         return waiting_df.sort_values(
