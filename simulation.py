@@ -113,7 +113,12 @@ def _order_waiting_list(
     # Reset index to make patient_id accessible as a column for sorting
     waiting_df = waiting_df.reset_index()
     if sim_config.icu_policy == ICUPolicy.FCFS:
-        return waiting_df.sort_values(["arrival_day", "patient_id"])["patient_id"].tolist()
+        return (
+            waiting_df.reset_index()
+            .sort_values(["arrival_day", "patient_id"])
+            .set_index("patient_id")
+            .index.tolist()
+        )
     if sim_config.icu_policy == ICUPolicy.SHORTEST_STAY:
         # Lower urgency values indicate more urgent cases, so sort ascending by urgency.
         return waiting_df.sort_values(
